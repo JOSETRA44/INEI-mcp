@@ -5,8 +5,8 @@ from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import INEIClient
+from ..core import census as core
 from ..exceptions import INEIAPIError, INEINotFoundError, INEITimeoutError
-from ..formatters import format_census_dashboard, format_geography_profile
 
 
 def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
@@ -35,17 +35,9 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
         ],
     ) -> dict:
         try:
-            raw = await client.get(f"/cpv/indicator/datos_popup/{id_geografia}/")
-            result = format_geography_profile(raw)
-            return {
-                **result,
-                "fuente": "Censos Nacionales 2017. XII de Población y VII de Vivienda. INEI.",
-            }
+            return await core.get_geography_profile(client, id_geografia)
         except INEINotFoundError as exc:
-            raise ToolError(
-                f"Geography id_geografia={id_geografia} not found. "
-                "Use inei_get_departments to get valid IDs."
-            ) from exc
+            raise ToolError(str(exc)) from exc
         except INEITimeoutError as exc:
             raise ToolError(str(exc)) from exc
         except INEIAPIError as exc:
@@ -73,13 +65,7 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
         ] = "demografico",
     ) -> dict:
         try:
-            raw = await client.get(f"/cpv/dashboard/{tipo}/")
-            result = format_census_dashboard(raw)
-            return {
-                "tipo": tipo,
-                "fuente": "Censos Nacionales 2017. XII de Población y VII de Vivienda. INEI.",
-                **result,
-            }
+            return await core.get_census_dashboard(client, tipo)
         except INEITimeoutError as exc:
             raise ToolError(
                 f"The census dashboard is temporarily unavailable (timeout). "
@@ -102,15 +88,6 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
     )
     async def inei_get_data_sources() -> dict:
         try:
-            raw = await client.get("/cpv/fuente/")
-            sources = [
-                {
-                    "id_fuente": s.get("idFuente"),
-                    "nombre": s.get("fuente"),
-                    "descripcion": s.get("descripFuente"),
-                }
-                for s in raw
-            ]
-            return {"count": len(sources), "sources": sources}
+            return await core.get_data_sources(client)
         except (INEIAPIError, INEITimeoutError) as exc:
             raise ToolError(str(exc)) from exc

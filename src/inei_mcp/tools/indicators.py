@@ -1,4 +1,3 @@
-import unicodedata
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
@@ -6,17 +5,8 @@ from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import INEIClient
+from ..core import indicators as core
 from ..exceptions import INEIAPIError, INEINotFoundError, INEITimeoutError
-from ..formatters import (
-    format_geography_profile,
-    format_indicator_search,
-    format_thematic_tree,
-)
-
-
-def _norm(text: str) -> str:
-    """Lowercase + strip accents for accent-insensitive search."""
-    return unicodedata.normalize("NFD", text.lower()).encode("ascii", "ignore").decode()
 
 
 def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
@@ -49,20 +39,7 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
         ] = 0,
     ) -> dict:
         try:
-            # Use /thematics/ (1977 items, all leaf indicators) for broader search coverage
-            raw = await client.get("/thematics/")
-            items = raw if isinstance(raw, list) else raw.get("results", [])
-            kw = _norm(query)
-            matching = [
-                t for t in items
-                if t.get("tipo") == 2 and t.get("idIndicador")
-                and (
-                    kw in _norm(t.get("descripTema") or "")
-                    or kw in _norm(t.get("descripTemaIndicador") or "")
-                )
-            ]
-            page = matching[offset: offset + limit]
-            return format_indicator_search(page, total=len(matching))
+            return await core.search_indicators(client, query, limit=limit, offset=offset)
         except INEITimeoutError as exc:
             raise ToolError(str(exc)) from exc
         except (INEINotFoundError, INEIAPIError) as exc:
@@ -100,27 +77,14 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
             ),
         ] = None,
     ) -> dict:
+        if id_geografia is None:
+            raise ToolError(
+                "id_geografia is required. "
+                "Use inei_get_departments to find id_geografia values, "
+                "then call inei_get_geography_profile or pass id_geografia here."
+            )
         try:
-            if id_geografia is None:
-                raise ToolError(
-                    "id_geografia is required. "
-                    "Use inei_get_departments to find id_geografia values, "
-                    "then call inei_get_geography_profile or pass id_geografia here."
-                )
-            # indicator-specific filter endpoints are currently unavailable;
-            # datos_popup returns the full census profile for the geography
-            raw = await client.get(f"/cpv/indicator/datos_popup/{id_geografia}/")
-            profile = format_geography_profile(raw)
-            return {
-                "id_indicador": id_indicador,
-                "id_geografia": id_geografia,
-                "note": (
-                    "Indicator-specific filter endpoints are currently unavailable. "
-                    "Returning the full census profile for this geography; "
-                    "find your indicator in seccion1 (summary) or seccion2 (detailed)."
-                ),
-                **profile,
-            }
+            return await core.get_indicator_data(client, id_indicador, id_geografia)
         except INEITimeoutError as exc:
             raise ToolError(str(exc)) from exc
         except (INEINotFoundError, INEIAPIError) as exc:
@@ -157,20 +121,7 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
         ] = False,
     ) -> dict:
         try:
-            raw = await client.get("/thematics/")
-            items = format_thematic_tree(raw)
-
-            if root_id is not None:
-                items = [i for i in items if i.get("id_tema_padre") == root_id]
-
-            if only_indicators:
-                items = [i for i in items if i.get("tipo") == 2 and i.get("id_indicador")]
-
-            return {
-                "count": len(items),
-                "topics": items,
-                "tip": "Filter by root_id to get sub-topics. Use id_indicador with inei_get_indicator_data.",
-            }
+            return await core.browse_topics(client, root_id=root_id, only_indicators=only_indicators)
         except INEITimeoutError as exc:
             raise ToolError(str(exc)) from exc
         except (INEINotFoundError, INEIAPIError) as exc:
