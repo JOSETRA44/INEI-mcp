@@ -6,7 +6,8 @@ from pydantic import Field
 
 from ..client import INEIClient
 from ..core import census as core
-from ..exceptions import INEIAPIError, INEINotFoundError, INEITimeoutError
+from ..exceptions import INEITimeoutError
+from ._errors import domain_errors
 
 
 def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
@@ -15,10 +16,10 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
         name="inei_get_geography_profile",
         description=(
             "Get the Census 2017 population profile for a specific Peruvian geography.\n\n"
-            "Returns key census indicators for a department, province or district: total population, "
+            "Returns key census indicators for a department: total population, "
             "urban/rural breakdown, gender split, working-age population, electoral population, "
             "population density, and more.\n\n"
-            "Provide `id_geografia` — a 7-digit ID from `inei_get_departments` or `inei_get_provinces`.\n\n"
+            "Provide `id_geografia` — a 7-digit ID from `inei_get_departments`.\n\n"
             "**Common department IDs:**\n"
             "- 2010000: Amazonas  - 2020000: Ancash   - 2030000: Apurimac\n"
             "- 2040000: Arequipa  - 2050000: Ayacucho - 2060000: Cajamarca\n"
@@ -34,14 +35,8 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
             ),
         ],
     ) -> dict:
-        try:
+        with domain_errors():
             return await core.get_geography_profile(client, id_geografia)
-        except INEINotFoundError as exc:
-            raise ToolError(str(exc)) from exc
-        except INEITimeoutError as exc:
-            raise ToolError(str(exc)) from exc
-        except INEIAPIError as exc:
-            raise ToolError(str(exc)) from exc
 
     @mcp.tool(
         name="inei_get_census_dashboard",
@@ -64,15 +59,14 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
             ),
         ] = "demografico",
     ) -> dict:
-        try:
-            return await core.get_census_dashboard(client, tipo)
-        except INEITimeoutError as exc:
-            raise ToolError(
-                f"The census dashboard is temporarily unavailable (timeout). "
-                "Try inei_get_geography_profile for a specific region instead."
-            ) from exc
-        except INEIAPIError as exc:
-            raise ToolError(str(exc)) from exc
+        with domain_errors():
+            try:
+                return await core.get_census_dashboard(client, tipo)
+            except INEITimeoutError as exc:
+                raise ToolError(
+                    "The census dashboard is temporarily unavailable (timeout). "
+                    "Try inei_get_geography_profile for a specific region instead."
+                ) from exc
 
     @mcp.tool(
         name="inei_get_data_sources",
@@ -87,7 +81,5 @@ def register_census_tools(mcp: FastMCP, client: INEIClient) -> None:
         ),
     )
     async def inei_get_data_sources() -> dict:
-        try:
+        with domain_errors():
             return await core.get_data_sources(client)
-        except (INEIAPIError, INEITimeoutError) as exc:
-            raise ToolError(str(exc)) from exc

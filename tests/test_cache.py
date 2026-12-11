@@ -28,6 +28,7 @@ from inei_mcp.config import (
     DEFAULT_TTL_INDICATORS,
     get_settings,
 )
+from inei_mcp.exceptions import INEIError
 
 from .conftest import always, status
 
@@ -349,7 +350,7 @@ class TestOnlySuccessfulResponsesAreCached:
         # The whole upstream 404s today; caching that would freeze the outage
         # into the user's cache for 30 days.
         cache = DiskCache(tmp_path / "c")
-        with pytest.raises(Exception):
+        with pytest.raises(INEIError):
             async with api_client(status(404), cache=cache) as client:
                 await client.get("/ubigeo/")
         assert entry_files(tmp_path / "c") == []
@@ -357,7 +358,7 @@ class TestOnlySuccessfulResponsesAreCached:
     @pytest.mark.parametrize("code", [401, 403, 429, 500, 418])
     async def test_no_error_status_is_ever_written(self, api_client, tmp_path, code):
         cache = DiskCache(tmp_path / "c")
-        with pytest.raises(Exception):
+        with pytest.raises(INEIError):
             async with api_client(status(code), cache=cache) as client:
                 await client.get("/ubigeo/")
         assert entry_files(tmp_path / "c") == []
@@ -368,7 +369,7 @@ class TestOnlySuccessfulResponsesAreCached:
         def boom(request):
             raise httpx.ConnectError("no route")
 
-        with pytest.raises(Exception):
+        with pytest.raises(INEIError):
             async with api_client(boom, cache=cache) as client:
                 await client.get("/ubigeo/")
         assert entry_files(tmp_path / "c") == []

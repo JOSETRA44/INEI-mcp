@@ -9,6 +9,19 @@ def _safe(value: Any, default: Any = None) -> Any:
     return value
 
 
+def _first_present(item: dict, *keys: str) -> Any:
+    """Value of the first key that is present and not None.
+
+    ``a or b`` is wrong for statistics: a real 0 / 0.0 is falsy and would be
+    replaced by the fallback field (or dropped to None).
+    """
+    for key in keys:
+        value = item.get(key)
+        if value is not None:
+            return value
+    return None
+
+
 def format_geography_list(raw: list[dict]) -> list[dict]:
     """Clean a list of Geography objects."""
     result = []
@@ -189,8 +202,8 @@ def format_census_dashboard(raw: dict) -> dict[str, Any]:
             result[key] = [
                 {
                     "label": g.get("label") or g.get("nombre"),
-                    "valor": g.get("value") or g.get("vAbsoluto"),
-                    "porcentaje": g.get("porcentaje") or g.get("vPorcentaje"),
+                    "valor": _first_present(g, "value", "vAbsoluto"),
+                    "porcentaje": _first_present(g, "porcentaje", "vPorcentaje"),
                 }
                 for g in grafico
                 if g.get("label") or g.get("nombre")

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.JOSETRA44/inei-mcp",
+  "title": "INEI Peru open data",
+  "description": "Open data from Peru's INEI: Census 2017 profiles, statistical indicators and ubigeo codes",
+  "repository": {
+    "url": "https://github.com/JOSETRA44/INEI-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "inei-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "INEI_BASE_URL",
+          "description": "Base URL of the INEI Estadist API. Default: https://estadistapi.inei.gob.pe/api/v1",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "INEI_TIMEOUT",
+          "description": "HTTP timeout in seconds. Default: 30",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "INEI_MAX_RETRIES",
+          "description": "Retries on HTTP 429/500/503 (0-5). Default: 2",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "INEI_CACHE_TTL",
+          "description": "Cache lifetime in seconds for indicator data (0 disables). Default: 21600",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "INEI_CACHE_TTL_CENSUS",
+          "description": "Cache lifetime in seconds for Census 2017 and department data. Default: 2592000",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "LOG_LEVEL",
+          "description": "Log level: DEBUG, INFO, WARNING or ERROR. Default: INFO",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

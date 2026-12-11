@@ -1,7 +1,7 @@
 from typing import Literal
 
 from ..client import INEIClient
-from ..exceptions import INEINotFoundError
+from ..exceptions import INEIEndpointUnavailableError, INEINotFoundError
 from ..formatters import format_census_dashboard, format_geography_profile
 
 FUENTE_CENSO = "Censos Nacionales 2017. XII de Población y VII de Vivienda. INEI."
@@ -10,6 +10,9 @@ FUENTE_CENSO = "Censos Nacionales 2017. XII de Población y VII de Vivienda. INE
 async def get_geography_profile(client: INEIClient, id_geografia: int) -> dict:
     try:
         raw = await client.get(f"/cpv/indicator/datos_popup/{id_geografia}/")
+    except INEIEndpointUnavailableError:
+        # The whole endpoint is down; blaming the ID would be wrong.
+        raise
     except INEINotFoundError as exc:
         raise INEINotFoundError(
             f"Geography id_geografia={id_geografia} not found. "

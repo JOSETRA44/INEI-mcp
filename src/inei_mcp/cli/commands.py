@@ -56,7 +56,7 @@ def ubigeo_departments() -> None:
     examples=["inei ubigeo provinces --ccdd 15 -f json"],
 )
 def ubigeo_provinces(ccdd: str) -> None:
-    """List provinces of a department by ccdd code."""
+    """Look up a department by ccdd code (the API has no province-level data)."""
     run_command(
         "ubigeo provinces",
         lambda client: ubigeo_core.get_provinces(client, ccdd),

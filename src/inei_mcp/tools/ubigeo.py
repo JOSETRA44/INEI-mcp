@@ -1,12 +1,11 @@
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import INEIClient
 from ..core import ubigeo as core
-from ..exceptions import INEIAPIError, INEINotFoundError, INEITimeoutError
+from ._errors import domain_errors
 
 
 def register_ubigeo_tools(mcp: FastMCP, client: INEIClient) -> None:
@@ -21,18 +20,18 @@ def register_ubigeo_tools(mcp: FastMCP, client: INEIClient) -> None:
         ),
     )
     async def inei_get_departments() -> dict:
-        try:
+        with domain_errors():
             return await core.get_departments(client)
-        except (INEINotFoundError, INEIAPIError, INEITimeoutError) as exc:
-            raise ToolError(str(exc)) from exc
 
     @mcp.tool(
         name="inei_get_provinces",
         description=(
-            "List all provinces in a Peruvian department.\n\n"
-            "Provide `ccdd` (2-digit department code) — e.g. '15' for Lima, '01' for Amazonas.\n"
+            "Look up a Peruvian department by its 2-digit code (ccdd).\n\n"
+            "Provide `ccdd` — e.g. '15' for Lima, '01' for Amazonas. "
             "Get ccdd from `inei_get_departments`.\n\n"
-            "Returns province list with id_geografia, ubigeo, nombre, ccdd, ccpp."
+            "Note: the INEI Estadist API only exposes department-level geography, "
+            "so this returns the department record (id_geografia, ubigeo, nombre, ccdd), "
+            "not a province list."
         ),
     )
     async def inei_get_provinces(
@@ -45,12 +44,8 @@ def register_ubigeo_tools(mcp: FastMCP, client: INEIClient) -> None:
             ),
         ],
     ) -> dict:
-        try:
+        with domain_errors():
             return await core.get_provinces(client, ccdd)
-        except INEINotFoundError as exc:
-            raise ToolError(str(exc)) from exc
-        except (INEIAPIError, INEITimeoutError) as exc:
-            raise ToolError(str(exc)) from exc
 
     @mcp.tool(
         name="inei_get_districts",
@@ -74,7 +69,5 @@ def register_ubigeo_tools(mcp: FastMCP, client: INEIClient) -> None:
             Field(default=None, description="Search term (client-side filter on department names)"),
         ] = None,
     ) -> dict:
-        try:
+        with domain_errors():
             return await core.get_districts(client, ccdd=ccdd, ccpp=ccpp, search=search)
-        except (INEIAPIError, INEITimeoutError) as exc:
-            raise ToolError(str(exc)) from exc

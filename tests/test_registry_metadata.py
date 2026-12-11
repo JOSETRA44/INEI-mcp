@@ -76,3 +76,36 @@ def test_every_secret_is_flagged_and_has_no_default(manifest: dict) -> None:
 def test_a_license_file_exists() -> None:
     # Registries refuse to list a server without a detectable licence.
     assert (ROOT / "LICENSE").is_file()
+
+
+def project_field(name: str) -> str:
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(rf'^{name} = "([^"]+)"', text, re.M)
+    assert match, f"no {name} in pyproject.toml"
+    return match.group(1)
+
+
+def test_description_fits_the_registry_limit(manifest: dict) -> None:
+    # The registry schema caps it at 100 characters; CI also validates the
+    # whole file against the schema, but that step needs the network.
+    assert 0 < len(manifest["description"]) <= 100, len(manifest["description"])
+
+
+def test_the_declared_package_is_this_package(manifest: dict) -> None:
+    package = manifest["packages"][0]
+    assert package["registryType"] == "pypi"
+    assert package["identifier"] == project_field("name")
+    assert package["transport"] == {"type": "stdio"}
+
+
+def test_repository_matches_the_project_urls(manifest: dict) -> None:
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'Repository = "{manifest["repository"]["url"]}"' in text
+
+
+def test_declared_environment_variables_are_the_ones_the_server_reads(manifest: dict) -> None:
+    from inei_mcp.config import INEISettings
+
+    read_by_server = {field.alias for field in INEISettings.model_fields.values()}
+    declared = {v["name"] for v in manifest["packages"][0]["environmentVariables"]}
+    assert declared == read_by_server
