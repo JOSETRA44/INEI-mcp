@@ -295,12 +295,11 @@ def run_stream(
                         sys.stdout.write(R.rows_to_jsonl(page))
                     else:
                         if not header_written:
-                            fieldnames = list(page[0].keys())
+                            fieldnames = R.csv_columns(page)
                             header_written = True
-                            sys.stdout.write(R.rows_to_csv(page))
+                            sys.stdout.write(R.rows_to_csv(page, fieldnames))
                         else:
-                            body = R.rows_to_csv(page).split("\n", 1)[1]
-                            sys.stdout.write(body)
+                            sys.stdout.write(R.rows_to_csv(page, fieldnames, header=False))
                     sys.stdout.flush()
                 else:
                     collected.extend(page)

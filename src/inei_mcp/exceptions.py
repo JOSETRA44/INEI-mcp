@@ -65,6 +65,24 @@ class INEINotFoundError(INEIAPIError):
     )
 
 
+class INEIEndpointUnavailableError(INEINotFoundError):
+    """The endpoint itself is missing, not the identifier that was asked for.
+
+    Raised when a 404 arrives without a JSON body, i.e. from the web server in
+    front of the API rather than from the API. It keeps the ``not_found`` code
+    and exit status 3 of its parent so the CLI contract does not change; only
+    the message and hint differ, because pointing the user at another lookup
+    command is useless when every endpoint is down.
+    """
+
+    default_hint = (
+        "The INEI Estadist API did not answer this endpoint (non-JSON 404). "
+        "The service may be offline, under maintenance or moved; check "
+        "https://estadist.inei.gob.pe and retry later. INEI_BASE_URL overrides "
+        "the API address if INEI publishes a new one."
+    )
+
+
 class INEIAuthError(INEIAPIError):
     """Authentication/authorization failure (401/403).
 

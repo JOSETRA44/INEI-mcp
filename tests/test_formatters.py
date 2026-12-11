@@ -4,7 +4,6 @@ import pytest
 
 from inei_mcp.formatters import (
     format_census_dashboard,
-    format_comp_filters,
     format_geography_list,
     format_geography_profile,
     format_indicator_filters,
@@ -240,3 +239,21 @@ class TestFormatCensusDashboard:
         result = format_census_dashboard(raw)
         assert "grafico1" in result
         assert len(result["grafico1"]) == 2
+
+    def test_a_real_zero_is_kept_not_replaced_by_the_fallback_field(self):
+        # `value or vAbsoluto` turned a measured 0 into None (or into the
+        # fallback field's number); a zero is data, not a missing value.
+        raw = {
+            "grafico1": [
+                {"label": "Sin dato", "value": 0, "porcentaje": 0.0},
+                {"label": "Alt keys", "vAbsoluto": 0, "vPorcentaje": 0.0},
+                {"label": "Both", "value": 0, "vAbsoluto": 999, "porcentaje": 0.0, "vPorcentaje": 99.9},
+            ],
+        }
+        rows = format_census_dashboard(raw)["grafico1"]
+        assert [(r["valor"], r["porcentaje"]) for r in rows] == [(0, 0.0), (0, 0.0), (0, 0.0)]
+
+    def test_a_missing_value_still_falls_back_to_the_alternative_key(self):
+        raw = {"grafico1": [{"label": "X", "value": None, "vAbsoluto": 12, "vPorcentaje": 3.5}]}
+        row = format_census_dashboard(raw)["grafico1"][0]
+        assert (row["valor"], row["porcentaje"]) == (12, 3.5)

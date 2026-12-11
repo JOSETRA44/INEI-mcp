@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Read-only token: CI only reads the code. Nothing here publishes, tags or
+# comments; publishing to PyPI / the MCP registry is a separate, manual step.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned so the lockfile is read the same way on every run.
+  UV_VERSION: "0.13.14"
+
+jobs:
+  test:
+    name: tests, lint, types (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # Every version declared in pyproject.toml's classifiers.
+        python: ["3.11", "3.12", "3.13"]
+        include:
+          # The author works on Windows; the CLI has Windows-specific console
+          # handling (UTF-8 on cp1252 terminals).
+          - os: windows-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+
+      # --locked fails if uv.lock is out of date with pyproject.toml.
+      - name: Install from the lockfile
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        run: uv run --no-sync ruff check .
+
+      - name: Type check (mypy)
+        run: uv run --no-sync mypy
+
+      - name: Tests (pytest)
+        run: uv run --no-sync pytest -v
+
+  package:
+    name: build, install and start the server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.11"
+
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+
+      # Fresh resolution on purpose (no lockfile): this is what `uvx inei-mcp`
+      # or `pip install inei-mcp` will give a user, so an undeclared import or
+      # a breaking new major release of a dependency shows up here.
+      - name: Install the wheel into an empty virtualenv
+        run: |
+          uv venv --python 3.11 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" dist/*.whl
+
+      - name: Smoke test the installed package (CLI + MCP stdio handshake)
+        run: '"$RUNNER_TEMP/smoke/bin/python" -I scripts/smoke_installed.py'
+
+      - name: Validate server.json against the schema it declares
+        run: |
+          schema_url=$(python3 -c 'import json; print(json.load(open("server.json"))["$schema"])')
+          uvx check-jsonschema==0.40.0 --schemafile "$schema_url" server.json

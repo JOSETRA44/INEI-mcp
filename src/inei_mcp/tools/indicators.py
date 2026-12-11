@@ -1,12 +1,11 @@
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import INEIClient
 from ..core import indicators as core
-from ..exceptions import INEIAPIError, INEINotFoundError, INEITimeoutError
+from ._errors import domain_errors
 
 
 def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
@@ -38,12 +37,8 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
             Field(default=0, ge=0, description="Skip first N results for pagination. Default: 0."),
         ] = 0,
     ) -> dict:
-        try:
+        with domain_errors():
             return await core.search_indicators(client, query, limit=limit, offset=offset)
-        except INEITimeoutError as exc:
-            raise ToolError(str(exc)) from exc
-        except (INEINotFoundError, INEIAPIError) as exc:
-            raise ToolError(str(exc)) from exc
 
     @mcp.tool(
         name="inei_get_indicator_data",
@@ -67,28 +62,16 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
             Field(description="Indicator ID from inei_search_indicators. E.g. 516654 for Población Total."),
         ],
         id_geografia: Annotated[
-            int | None,
+            int,
             Field(
-                default=None,
                 description=(
-                    "Optional geography ID (from inei_get_departments) to filter and compare. "
-                    "E.g. 2150000 for Lima."
+                    "Geography ID from inei_get_departments. E.g. 2150000 for Lima."
                 ),
             ),
-        ] = None,
+        ],
     ) -> dict:
-        if id_geografia is None:
-            raise ToolError(
-                "id_geografia is required. "
-                "Use inei_get_departments to find id_geografia values, "
-                "then call inei_get_geography_profile or pass id_geografia here."
-            )
-        try:
+        with domain_errors():
             return await core.get_indicator_data(client, id_indicador, id_geografia)
-        except INEITimeoutError as exc:
-            raise ToolError(str(exc)) from exc
-        except (INEINotFoundError, INEIAPIError) as exc:
-            raise ToolError(str(exc)) from exc
 
     @mcp.tool(
         name="inei_browse_topics",
@@ -120,9 +103,5 @@ def register_indicator_tools(mcp: FastMCP, client: INEIClient) -> None:
             ),
         ] = False,
     ) -> dict:
-        try:
+        with domain_errors():
             return await core.browse_topics(client, root_id=root_id, only_indicators=only_indicators)
-        except INEITimeoutError as exc:
-            raise ToolError(str(exc)) from exc
-        except (INEINotFoundError, INEIAPIError) as exc:
-            raise ToolError(str(exc)) from exc

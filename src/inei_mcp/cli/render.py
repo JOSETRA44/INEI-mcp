@@ -91,6 +91,9 @@ def _columns(rows: Iterable[dict]) -> list[str]:
     return columns
 
 
+csv_columns = _columns
+
+
 def _cell(value: Any) -> str:
     if value is None:
         return ""
@@ -103,13 +106,24 @@ def _cell(value: Any) -> str:
     return str(value)
 
 
-def rows_to_csv(rows: list[dict]) -> str:
+def rows_to_csv(
+    rows: list[dict],
+    fieldnames: list[str] | None = None,
+    header: bool = True,
+) -> str:
+    """CSV for ``rows``.
+
+    Streaming writers pass the ``fieldnames`` fixed by the first page and
+    ``header=False`` for later pages, so every row lands under the right column
+    even if a later page's dicts are ordered or shaped differently.
+    """
     if not rows:
         return ""
-    fieldnames = _columns(rows)
+    fieldnames = fieldnames or _columns(rows)
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fieldnames, lineterminator="\n", extrasaction="ignore")
-    writer.writeheader()
+    if header:
+        writer.writeheader()
     for row in rows:
         writer.writerow({k: _cell(row.get(k)) for k in fieldnames})
     return buf.getvalue()
@@ -154,11 +168,11 @@ def rows_to_table(rows: list[dict], title: str = "", color: bool = True) -> str:
     out: list[str] = []
     if title:
         out.append(_bold(title))
-    header = "  ".join(str(c).ljust(w) for c, w in zip(columns, widths))
+    header = "  ".join(str(c).ljust(w) for c, w in zip(columns, widths, strict=True))
     out.append(_bold(header))
     out.append("  ".join("-" * w for w in widths))
     for row_cells in cells:
-        out.append("  ".join(c.ljust(w) for c, w in zip(row_cells, widths)))
+        out.append("  ".join(c.ljust(w) for c, w in zip(row_cells, widths, strict=True)))
     return "\n".join(out) + "\n"
 
 

@@ -4,11 +4,13 @@ from typing import Any
 
 import httpx
 
+from . import __version__
 from .cache import CacheBackend, build_cache, make_key
 from .config import INEISettings
 from .exceptions import (
     INEIAPIError,
     INEIAuthError,
+    INEIEndpointUnavailableError,
     INEINetworkError,
     INEINotFoundError,
     INEIRateLimitError,
@@ -17,12 +19,15 @@ from .exceptions import (
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://estadistapi.inei.gob.pe/api/v1"
-USER_AGENT = "inei-mcp/0.1.0 (https://github.com/JOSETRA44/inei-mcp)"
+USER_AGENT = f"inei-mcp/{__version__} (https://github.com/JOSETRA44/INEI-mcp)"
 
 #: Path prefixes whose payloads never change (Census 2017 is closed, the 25
 #: departments are fixed by law) and therefore get the long TTL.
 STATIC_PREFIXES = ("/cpv/", "/ubigeo/")
+
+
+def _is_json(response: httpx.Response) -> bool:
+    return "json" in response.headers.get("content-type", "").lower()
 
 
 class INEIClient:
@@ -59,15 +64,31 @@ class INEIClient:
         return self._cache
 
     async def __aenter__(self) -> "INEIClient":
-        self._http = httpx.AsyncClient(
-            base_url=self.base_url,
-            timeout=httpx.Timeout(self._settings.timeout),
-            headers={
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json",
-            },
-            follow_redirects=True,
-        )
+        try:
+            self._http = httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=httpx.Timeout(self._settings.timeout),
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/json",
+                },
+                follow_redirects=True,
+            )
+        except httpx.InvalidURL as exc:
+            # httpx reads HTTP(S)_PROXY / ALL_PROXY / NO_PROXY here and rejects
+            # entries it cannot parse. Measured with httpx 0.28: a bracketed
+            # IPv6 host in NO_PROXY ("[::1]", a form curl accepts) fails even
+            # with no proxy set, because httpx adds its own brackets. Without
+            # this the CLI died with a raw traceback and the MCP server failed
+            # to start with no explanation.
+            raise INEINetworkError(
+                f"Cannot configure the HTTP client: {exc}",
+                hint=(
+                    "Check INEI_BASE_URL and the proxy variables HTTP_PROXY, "
+                    "HTTPS_PROXY, ALL_PROXY and NO_PROXY. httpx rejects IPv6 "
+                    "hosts in NO_PROXY written in brackets: use ::1, not [::1]."
+                ),
+            ) from exc
         return self
 
     async def __aexit__(self, *args: Any) -> None:
@@ -137,6 +158,16 @@ class INEIClient:
                 return data
 
             if response.status_code == 404:
+                if not _is_json(response):
+                    # The API itself answers unknown IDs with a JSON body
+                    # ({"detail": "Not found."}). A non-JSON 404 comes from the
+                    # web server in front of it: the endpoint itself is gone,
+                    # so "check your identifier" would send the user in circles.
+                    raise INEIEndpointUnavailableError(
+                        f"The INEI Estadist API endpoint is not available: {path} "
+                        "(the server answered 404 with a non-JSON page)",
+                        status_code=404,
+                    )
                 raise INEINotFoundError(
                     f"Resource not found: {path}",
                     status_code=404,
