@@ -56,18 +56,22 @@ a ella sin cambiar el código.
 
 ## Instalación
 
-Requisitos: Python 3.11 o superior y [uv](https://docs.astral.sh/uv/). El paquete todavía
-**no está publicado en PyPI**; se instala desde GitHub o desde el código fuente.
+Requisitos: Python 3.11 o superior y [uv](https://docs.astral.sh/uv/).
 
-Instalar los comandos `inei` e `inei-mcp` desde GitHub:
+Instalar los comandos `inei` e `inei-mcp` desde PyPI:
 
 ```bash
-uv tool install git+https://github.com/JOSETRA44/INEI-mcp
+uv tool install inei-mcp
 ```
 
-O trabajar desde el código fuente:
+Para usar el servidor MCP no hace falta instalar nada: los clientes de la sección
+siguiente lo lanzan con `uvx inei-mcp`.
+
+Para probar el código más reciente, o trabajar desde el código fuente:
 
 ```bash
+uv tool install git+https://github.com/JOSETRA44/INEI-mcp   # última versión de GitHub
+
 git clone https://github.com/JOSETRA44/INEI-mcp.git
 cd INEI-mcp
 uv sync
@@ -84,7 +88,7 @@ Claude Desktop (`claude_desktop_config.json`) u otro cliente que use el mismo fo
   "mcpServers": {
     "inei": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/JOSETRA44/INEI-mcp", "inei-mcp"]
+      "args": ["inei-mcp"]
     }
   }
 }
@@ -93,10 +97,10 @@ Claude Desktop (`claude_desktop_config.json`) u otro cliente que use el mismo fo
 Claude Code:
 
 ```bash
-claude mcp add inei -- uvx --from git+https://github.com/JOSETRA44/INEI-mcp inei-mcp
+claude mcp add inei -- uvx inei-mcp
 ```
 
-Desde un clon local, cambia la ruta por la de tu copia:
+Desde un clon local (para desarrollo), cambia la ruta por la de tu copia:
 
 ```json
 {
