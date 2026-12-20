@@ -1,0 +1,96 @@
+# Release: runs only when a maintainer pushes a `v*` tag.
+#
+#   tag v* -> version coherence -> tests -> uv build -> twine check --strict
+#          -> PyPI (OIDC trusted publishing) -> MCP registry (mcp-publisher)
+#
+# Before the first run, register a *pending trusted publisher* on pypi.org
+# (Account settings -> Publishing): project `inei-mcp`, owner `JOSETRA44`,
+# repository `inei-mcp`, workflow `release.yml`, environment `pypi`.
+# No API token is stored anywhere: PyPI and the MCP registry both trust the
+# workflow's GitHub OIDC identity.
+#
+# Third-party actions are pinned to commit SHAs (tag in the trailing comment).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.14"
+  MCP_PUBLISHER_VERSION: "1.8.26"
+  # sha256 of mcp-publisher_linux_amd64.tar.gz from the registry's v1.8.26 release
+  MCP_PUBLISHER_SHA256: "0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6"
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: pypi
+    permissions:
+      id-token: write   # PyPI trusted publishing (configure the publisher on pypi.org first)
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the tag must be checked against main's history below
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: Tag is on main
+        # A tag pushed from an unmerged branch must never reach PyPI.
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Version tag matches pyproject, server.json and CHANGELOG
+        # inei_mcp.__version__ is read from the installed metadata, so there is
+        # no literal in __init__.py to compare.
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$V\"" pyproject.toml
+          test "$(jq -r .version server.json)" = "$V"
+          test "$(jq -r '.packages[0].version' server.json)" = "$V"
+          grep -q "^## \[$V\]" CHANGELOG.md
+      - name: Offline suite (includes the registry-metadata tests)
+        run: |
+          uv sync --locked
+          uv run --locked pytest -q
+      - run: uv build
+      - name: Built files carry the tag's version
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          test -f "dist/inei_mcp-$V-py3-none-any.whl"
+          test -f "dist/inei_mcp-$V.tar.gz"
+          test "$(ls dist | wc -l)" = 2
+      - name: twine check --strict (README must render on PyPI)
+        run: uvx twine check --strict dist/*
+      - name: The README on PyPI will carry the mcp-name marker the registry verifies
+        run: |
+          unzip -p dist/*.whl '*/METADATA' | grep -qF "mcp-name: $(jq -r .name server.json)"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+  mcp-registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write   # GitHub OIDC login for io.github.* names
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mcp-publisher (pinned, checksum-verified)
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
